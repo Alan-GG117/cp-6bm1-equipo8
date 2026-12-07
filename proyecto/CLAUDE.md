@@ -12,7 +12,7 @@ Implementar y evaluar el procesamiento paralelo de un corpus de texto (tokenizac
 - **CPU:** AMD Ryzen 7 6800H (8 núcleos físicos / 16 hilos lógicos).
 - **RAM disponible en WSL2:** 7.4 GB (CRÍTICO: evitar copias innecesarias de matrices en memoria).
 - **SO:** Ubuntu 24.04 sobre WSL2.
-- **Stack base:** Python 3.12.3, NumPy 2.5.3 (OpenBLAS).
+- **Stack base:** Python 3.12.3, NumPy 2.5.5 (OpenBLAS).
 - **Directorio de trabajo:** `~/proyectos/cp-6bm1-equipo8/proyecto`
 
 ### Regla crítica para V1 (Secuencial estricto)
