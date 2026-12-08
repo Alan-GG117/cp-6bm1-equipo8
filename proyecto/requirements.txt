@@ -1,5 +1,6 @@
 datasets==5.2.0
 dask[distributed]==2026.11.0
+matplotlib==3.11.2
 numpy==2.5.5
 pyarrow==26.0.1
 pytest==9.2.0
