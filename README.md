@@ -62,3 +62,7 @@ Repositorio del equipo 8 para las Prácticas 1–6 y el proyecto integrador.
 - Rama `main` siempre funcional; trabajo en ramas `practicaN/...` con pull request.
 - Mensajes de commit descriptivos; commits de los tres integrantes.
 - Cada práctica se entrega con una etiqueta (`practica1`, `practica2`, ...).
+
+## Proyecto integrador
+
+El código, la documentación y los resultados del proyecto integrador (TF-IDF Map-Reduce con Dask: V1 secuencial, V2 Dask, V3 GPU) están en [`proyecto/`](proyecto/README.md). Ahí se describen el entorno, la instalación y cómo reproducir cada hito (H1: línea base V1).
