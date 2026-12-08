@@ -16,7 +16,10 @@
 | H2 - Validación real V1/V2 | ✅ Completo | 12/12 checksums idénticos a V1; `scripts/validate_v2.py` |
 | H2 - Métricas (speedup, eficiencia, Karp-Flatt) | ✅ Completo | `results/h2/benchmark_v2.{csv,json}` |
 | H2 - Gráficas | ✅ Completo | `results/h2/plots/` (`scripts/plot_h2.py`) |
-| H3 - Implementación V3 GPU (Colab) | ⏳ Pendiente | — |
+| V3 - GPU (CuPy, Tesla T4 en Colab) | ✅ Completo | `src/v3_gpu/pipeline.py`, `tests/test_v3_correctness.py`, `results/h3/benchmark_v3.{csv,json}` |
+| Comparativa V1 vs. V2 vs. V3 (gráficas) | ✅ Completo | `results/comparison/plots/` (`scripts/plot_comparison.py`) |
+| Reporte final | ⏳ Pendiente | — |
+| Defensa | ⏳ Pendiente | — |
 
 ## 2. Resultados H1 (V1 secuencial, media de 5 corridas)
 
@@ -116,12 +119,90 @@ medido de $1.83\times$ ya está cerca de ese techo. Gustafson-Barsis, que
 supone que el problema crece con $p$, baja de $7.80\times$ ideal a $4.62\times$
 efectivo. Agregar más workers de CPU no resolverá el problema: la parte que
 domina (`tfidf` + ensamblado de la matriz densa) requiere otra estrategia. Por
-eso V3 se enfocará en la GPU, construyendo y escalando la matriz TF-IDF en la
+eso V3 se enfoca en la GPU, construyendo y escalando la matriz TF-IDF en la
 memoria del dispositivo.
 
-## 4. Siguientes pasos
+## 4. Estado de V3 (GPU — Tesla T4 en Google Colab)
 
-1. Implementar V3 (CuPy o Numba) en Google Colab, con la etapa `tfidf` como
-   objetivo principal.
-2. Validar V3 contra V1 con el mismo criterio `np.allclose(rtol=1e-5, atol=1e-6)`.
-3. Medir V3 con 5 repeticiones por escala y compararla con V1 y V2.
+Entorno: Google Colab, GPU NVIDIA Tesla T4 (40 SMs, compute capability 7.5,
+~15 GB de VRAM), CuPy 14.2.0, CUDA runtime 12.9, Python 3.13 y 2 vCPU. V3
+mantiene en CPU la lectura, la tokenización, el vocabulario y el empaquetado a
+CSR (`pack_csr`). La etapa `gpu_tfidf` sube el CSR a la GPU (H2D), construye ahí
+la matriz TF densa, calcula DF/IDF y hace el producto in-place (Kernel), y
+regresa la matriz a RAM (D2H). Cada medición de GPU sincroniza el *stream*
+antes de leer el reloj. Hay 1 corrida de calentamiento y 5 repeticiones medidas.
+
+Como la CPU de Colab es distinta del Ryzen, `benchmark_h3.py --measure-local-v1`
+vuelve a medir V1 en el mismo Colab (**V1 local**); esa es la comparación justa
+para V3. Las comparaciones contra **V1 Ryzen** (H1) mezclan hardware distinto
+y se incluyen solo como referencia. Todos los valores salen de
+`results/h3/benchmark_v3.csv`.
+
+| Escala | V1 local (s) | V3 total (s) | Speedup total vs. V1 local | V3 `gpu_tfidf` (ms) | H2D / Kernel / D2H (ms) | Speedup TF-IDF vs. V1 local | Speedup TF-IDF vs. V1 Ryzen | Pico VRAM (MiB) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| 50k | 2.262 | 2.013 ± 0.455 | 1.12× | 93.8 ± 6.4 | 3.9 / 8.8 / 79.3 | 10.04× | 5.31× | 246.5 |
+| 150k | 6.651 | 6.262 ± 0.606 | 1.06× | 264.1 ± 5.5 | 8.3 / 24.9 / 225.6 | 9.27× | 5.72× | 739.9 |
+| 300k | 12.965 | 11.896 ± 0.126 | 1.09× | 521.8 ± 6.0 | 16.5 / 49.3 / 449.7 | 9.77× | 5.96× | 1,479.7 |
+
+`benchmark_h3.py` no guarda la desviación estándar de V1 local; solo guarda la media.
+
+Figuras en `results/comparison/plots/`:
+
+![Tiempo extremo a extremo](../results/comparison/plots/comp_end_to_end.png)
+![Etapa TF-IDF](../results/comparison/plots/comp_tfidf_stage.png)
+![Desglose de V3 en 300k](../results/comparison/plots/comp_v3_breakdown_300k.png)
+![Memoria RAM vs. VRAM](../results/comparison/plots/comp_memory_vram.png)
+
+### 4.1 Verificación de equivalencia
+
+En las 3 escalas, el `checksum_sum_f64` de V3 es idéntico al de V1 y al de V2
+en sus 4 configuraciones de workers (diferencia = 0, < 1e-6). El `nnz` de V3
+también es idéntico al de V2 (1,014,269 / 3,074,899 / 6,143,606). Además,
+`benchmark_h3.py` reporta `has_nan_or_inf = False` y `validate_v3.py` compara la
+matriz completa con `np.allclose(..., rtol=1e-5, atol=1e-6)`. En WSL2 local (sin
+GPU), las 4 pruebas de `tests/test_v3_correctness.py` que requieren CuPy se
+omiten automáticamente.
+
+### 4.2 Análisis técnico (300k)
+
+**Aceleración del kernel frente a la del pipeline GPU completo.** El kernel
+(TF + DF + IDF + producto in-place en VRAM) tarda **49.3 ms**. Eso es
+**103.5×** más rápido que la etapa `tfidf` de V1 local (5.10 s) y **63.1×** más
+rápido que la de V1 Ryzen (3.11 s). Al sumar las transferencias PCIe, la etapa
+`gpu_tfidf` tarda **521.8 ms**: **9.77×** frente a V1 local y **5.96×** frente
+a V1 Ryzen.
+
+**Cuello de botella dentro de la GPU: D2H.** El regreso de la matriz densa
+(300,000 × 1,000 × 4 B = 1.20 GB = 1,144 MiB) por PCIe ocupa **449.7 ms**, el
+**86.2%** de `gpu_tfidf`. Eso equivale a un ancho de banda efectivo de
+~**2.67 GB/s** y cuesta **9.1×** más que el kernel. El H2D es barato (16.5 ms,
+3.2%) porque solo sube el CSR compacto. Los 6.3 ms restantes (1.2%)
+quedan fuera de esas tres mediciones (sobre todo la liberación del *pool* de memoria de CuPy con `free_all_blocks` y la obtención del kernel).
+
+**Ley de Amdahl en Colab.** En V3, las etapas en CPU suman **11.37 s**, el
+**95.61%** del total: `load` 0.37 s, `tokenize` 4.50 s, `vocab` 3.18 s y
+`pack_csr` 3.32 s. La GPU ocupa solo el 4.39%. En V1 local, la fracción ajena a
+TF-IDF era el **60.66%** (7.87 de 12.97 s). Aunque la etapa TF-IDF tardara cero,
+el techo teórico extremo a extremo sería $1 / 0.6066 \approx$ **1.65×**. El
+speedup real es **1.09×**, porque V3 agrega 3.32 s de `pack_csr` que V1 no
+tiene, y porque `gpu_tfidf` (0.52 s) no es cero.
+
+**Síntesis V1 vs. V2 vs. V3.**
+
+- **V2 (Dask, Ryzen)** acelera el procesamiento de texto (`map` 4.28× con 8
+  workers) y logra el mejor tiempo extremo a extremo (4.71 s en 300k, 1.83× vs.
+  V1). Se frena en el ensamblado de `tfidf` en el cliente, que llega al 46.8%
+  del total en $p = 8$.
+- **V3 (GPU, Colab)** resuelve `tfidf` (9.77× con PCIe, 103.5× solo el kernel
+  frente a V1 local). Sin embargo, el texto sigue en CPU secuencial (95.6% del
+  tiempo) y, dentro de la GPU, la D2H de la matriz densa domina.
+- **Diseño híbrido para producción:** CPU paralela (estilo V2) para tokenizar y
+  contar, y GPU para TF-IDF, dejando la matriz en VRAM para el consumo
+  posterior (similitud, clasificación) en lugar de regresarla a RAM. Así se
+  atacan los dos cuellos de botella medidos: el texto en CPU y la D2H.
+
+## 5. Siguientes pasos
+
+1. Redactar el reporte final con las tablas y figuras de H1, H2, V3 y la
+   comparativa.
+2. Preparar la defensa (presentación y demostración).
