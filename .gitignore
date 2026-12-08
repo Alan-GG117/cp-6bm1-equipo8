@@ -5,5 +5,4 @@ __pycache__/
 .pytest_cache/
 proyecto/data/
 .idea/
-results/**/*.prof
 *.parquet.tmp

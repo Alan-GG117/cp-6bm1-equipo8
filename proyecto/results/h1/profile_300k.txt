@@ -1,0 +1,60 @@
+===== Top-20 por cumulative — escala 300k =====
+         23296063 function calls in 11.515 seconds
+
+   Ordered by: cumulative time
+   List reduced from 42 to 20 due to restriction <20>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    0.027    0.027   11.515   11.515 pipeline.py:108(run_v1_pipeline)
+        1    0.303    0.303    5.852    5.852 pipeline.py:98(compute_tfidf)
+        1    3.853    3.853    5.549    5.549 pipeline.py:57(compute_tf_matrix)
+        1    2.298    2.298    3.660    3.660 pipeline.py:35(tokenize_corpus)
+        1    0.090    0.090    1.753    1.753 pipeline.py:42(build_vocabulary)
+ 19199140    1.645    0.000    1.645    0.000 {method 'get' of 'dict' objects}
+   300001    0.069    0.000    1.316    0.000 __init__.py:669(update)
+   300000    1.130    0.000    1.130    0.000 {built-in method _collections._count_elements}
+   300000    0.894    0.000    0.894    0.000 {method 'split' of 'str' objects}
+   300000    0.157    0.000    0.467    0.000 text_utils.py:18(clean_text)
+        1    0.276    0.276    0.346    0.346 {built-in method builtins.sorted}
+        1    0.078    0.078    0.223    0.223 pipeline.py:27(load_corpus)
+        1    0.000    0.000    0.146    0.146 core.py:1903(read_table)
+        1    0.146    0.146    0.146    0.146 core.py:1540(read)
+   300008    0.053    0.000    0.118    0.000 {built-in method builtins.isinstance}
+   300000    0.106    0.000    0.106    0.000 {method 'translate' of 'bytes' objects}
+   300000    0.100    0.000    0.100    0.000 {method 'lower' of 'str' objects}
+   196895    0.070    0.000    0.070    0.000 pipeline.py:53(<lambda>)
+   300000    0.032    0.000    0.065    0.000 <frozen abc>:117(__instancecheck__)
+   300000    0.057    0.000    0.057    0.000 {method 'encode' of 'str' objects}
+
+
+
+===== Top-20 por tottime — escala 300k =====
+         23296063 function calls in 11.515 seconds
+
+   Ordered by: internal time
+   List reduced from 42 to 20 due to restriction <20>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    3.853    3.853    5.549    5.549 pipeline.py:57(compute_tf_matrix)
+        1    2.298    2.298    3.660    3.660 pipeline.py:35(tokenize_corpus)
+ 19199140    1.645    0.000    1.645    0.000 {method 'get' of 'dict' objects}
+   300000    1.130    0.000    1.130    0.000 {built-in method _collections._count_elements}
+   300000    0.894    0.000    0.894    0.000 {method 'split' of 'str' objects}
+        1    0.303    0.303    5.852    5.852 pipeline.py:98(compute_tfidf)
+        1    0.276    0.276    0.346    0.346 {built-in method builtins.sorted}
+   300000    0.157    0.000    0.467    0.000 text_utils.py:18(clean_text)
+        1    0.146    0.146    0.146    0.146 core.py:1540(read)
+   300000    0.106    0.000    0.106    0.000 {method 'translate' of 'bytes' objects}
+   300000    0.100    0.000    0.100    0.000 {method 'lower' of 'str' objects}
+        1    0.090    0.090    1.753    1.753 pipeline.py:42(build_vocabulary)
+        1    0.078    0.078    0.223    0.223 pipeline.py:27(load_corpus)
+   196895    0.070    0.000    0.070    0.000 pipeline.py:53(<lambda>)
+   300001    0.069    0.000    1.316    0.000 __init__.py:669(update)
+   300000    0.057    0.000    0.057    0.000 {method 'encode' of 'str' objects}
+   300008    0.053    0.000    0.118    0.000 {built-in method builtins.isinstance}
+   300000    0.047    0.000    0.047    0.000 {method 'decode' of 'bytes' objects}
+   300000    0.033    0.000    0.033    0.000 {built-in method _abc._abc_instancecheck}
+   300000    0.032    0.000    0.065    0.000 <frozen abc>:117(__instancecheck__)
+
+
+

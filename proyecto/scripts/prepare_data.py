@@ -13,6 +13,7 @@ conservan en memoria los textos de la muestra más grande que falte.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -63,6 +64,19 @@ def write_parquet(path: Path, texts: list[str], labels: list[int]) -> None:
     tmp.replace(path)  # escritura atómica: no deja archivos a medias
 
 
+def hard_exit(code: int = 0) -> None:
+    """Termina el proceso sin el *teardown* del intérprete.
+
+    Tras el streaming de ``datasets``, hilos en segundo plano de
+    ``datasets``/``pyarrow`` pueden provocar ``Fatal Python error:
+    PyGILState_Release`` al finalizar Python. Los Parquet ya se escribieron
+    de forma atómica, así que se vacían los buffers y se sale con ``os._exit``.
+    """
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--data-dir", type=Path, default=PROJECT_ROOT / "data")
@@ -86,7 +100,10 @@ def main() -> int:
         path = output_path(data_dir, scale)
         write_parquet(path, texts[:n], labels[:n])
         print(f"[ok] {path} ({n:,} documentos)")
-    return 0
+
+    # Solo en esta rama (hubo streaming) se evita el teardown normal del intérprete.
+    hard_exit(0)
+    return 0  # no se alcanza; se conserva por el tipo de retorno
 
 
 if __name__ == "__main__":
