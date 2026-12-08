@@ -38,7 +38,7 @@ memoria fue registrado mediante `tracemalloc` en una corrida dedicada.
 
 ### 3.1 Escalabilidad temporal
 
-![Escalabilidad temporal de V1](../results/h1/plots/h1_escalabilidad_tiempo.png)
+![Escalabilidad temporal de V1](../results/h1/plots/h1_scaling.png)
 
 Al multiplicar el corpus por seis, de 50k a 300k documentos, el tiempo creció
 aproximadamente 5.83 veces. El rendimiento se mantuvo cerca de 34 mil
@@ -47,7 +47,7 @@ lineal para las escalas evaluadas.
 
 ### 3.2 Distribución del tiempo por etapa
 
-![Distribución del tiempo por etapa](../results/h1/plots/h1_distribucion_etapas.png)
+![Distribución del tiempo por etapa](../results/h1/plots/h1_stage_breakdown.png)
 
 | Escala | Carga | Tokenización | Vocabulario | TF-IDF |
 | :--- | ---: | ---: | ---: | ---: |
@@ -63,7 +63,7 @@ lectura del archivo.
 
 ### 3.3 Consumo de memoria
 
-![Consumo de memoria de V1](../results/h1/plots/h1_consumo_memoria.png)
+![Consumo de memoria de V1](../results/h1/plots/h1_memory.png)
 
 El pico creció de 298.3 MB a 1,796.6 MB al multiplicar el corpus por seis, una
 relación de aproximadamente 6.02 veces. La matriz densa explica la mayor parte

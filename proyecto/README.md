@@ -5,7 +5,7 @@ Procesamiento de un corpus de reseñas (*Amazon Polarity*): tokenización, conte
 | Versión | Descripción | Estado |
 | :--- | :--- | :--- |
 | V1 | Secuencial (Python + NumPy, 1 hilo) | H1 cerrado |
-| V2 | Map-Reduce con Dask (memoria compartida) | Implementada; medición H2 pendiente |
+| V2 | Map-Reduce con Dask (memoria compartida) | H2 cerrado |
 | V3 | GPU (CuPy / Numba en Google Colab) | Pendiente |
 
 El contrato algorítmico (tokenización, vocabulario Top-1,000, fórmulas TF / IDF / TF-IDF) está en [`CLAUDE.md`](CLAUDE.md) y el diseño paralelo (método de Foster) en [`docs/foster_design.md`](docs/foster_design.md).
@@ -16,18 +16,27 @@ El contrato algorítmico (tokenización, vocabulario Top-1,000, fórmulas TF / I
 proyecto/
 ├── src/common/            # stopwords fijas y limpieza de texto (compartido por V1/V2/V3)
 ├── src/v1_sequential/     # pipeline V1
-├── src/v2_dask/           # pipeline V2 Map-Reduce con Dask
-├── tests/                 # pruebas de V1, V2 y gráficas (pytest)
+├── src/v2_dask/
+│   └── pipeline.py        # pipeline V2 Map-Reduce con Dask (map → reduce → TF-IDF por bloques)
+├── tests/
+│   ├── test_v1_correctness.py
+│   ├── test_v2_correctness.py   # equivalencia V2 vs V1 sobre corpus sintéticos
+│   └── test_plot_h1.py
 ├── scripts/
 │   ├── prepare_data.py    # descarga en streaming y genera data/amazon_{50k,150k,300k}.parquet
 │   ├── benchmark_h1.py    # benchmark V1 (5 repeticiones, cProfile, tracemalloc)
-│   ├── plot_h1.py         # genera las tres gráficas de resultados H1
+│   ├── plot_h1.py         # gráficas H1 (escalabilidad, etapas, memoria)
 │   ├── run_h1_at_home.sh  # datos + benchmark V1 + gráficas
-│   ├── benchmark_h2.py    # benchmark V2, speedup y eficiencia
-│   └── run_h2_at_home.sh  # validación y medición completa de H2
+│   ├── validate_v2.py     # compara matriz y vocabulario V1 vs V2 sobre un Parquet real
+│   ├── benchmark_h2.py    # benchmark V2 (1, 2, 4, 8 workers), speedup y eficiencia
+│   ├── run_h2_at_home.sh  # pruebas + validación + benchmark completo de H2
+│   └── plot_h2.py         # gráficas H2 (speedup, eficiencia, Karp-Flatt, etapas 300k)
 ├── docs/foster_design.md  # diseño PCAM y resultados de perfilado H1
 ├── docs/H1_evidencia.md   # entregable de resultados y perfilado H1
-└── results/h1/            # benchmark, perfiles y gráficas
+├── docs/H2_spec.md        # especificación de V2 y protocolo de benchmark H2
+├── docs/ESTADO_ACTUAL.md  # estado del proyecto y análisis de rendimiento H2
+├── results/h1/            # benchmark, perfiles y gráficas (plots/)
+└── results/h2/            # benchmark V2 y gráficas (plots/)
 ```
 
 ## Entorno de medición (V1 / V2)
@@ -67,8 +76,12 @@ pip install -r requirements.txt
 
 ```bash
 source .venv/bin/activate
-pytest
+pytest -q
 ```
+
+Ejecuta las pruebas de V1, V2 y del generador de gráficas H1 sobre corpus
+sintéticos (no requiere los Parquet). Resultado esperado: `27 passed`, sin
+omisiones.
 
 ## Reproducir H1 (benchmark V1)
 
@@ -101,7 +114,7 @@ Salidas en `results/h1/`: `benchmark_v1.csv`, `benchmark_v1.json` y `profile_{50
 python scripts/plot_h1.py
 ```
 
-Las figuras se guardan en `results/h1/plots/`. El análisis y las imágenes
+Las figuras (`h1_scaling.png`, `h1_stage_breakdown.png`, `h1_memory.png`) se guardan en `results/h1/plots/`. El análisis y las imágenes
 integradas están en [`docs/H1_evidencia.md`](docs/H1_evidencia.md).
 
 ### Resultados H1 (resumen, media de 5 corridas)
@@ -116,9 +129,57 @@ El análisis completo (desglose por etapa, funciones más costosas, Ley de Amdah
 
 ## Reproducir H2 (V2 con Dask)
 
+V2 aplica Map-Reduce con `dask.distributed` (`LocalCluster(processes=True,
+threads_per_worker=1)`, 4 particiones por worker): cada worker limpia, tokeniza
+y cuenta su partición (**map**); los contadores se combinan y el cliente fija el
+vocabulario Top-1,000 con el mismo desempate que V1 (**reduce**); después cada
+worker construye su bloque TF `float32` y su vector DF, y el cliente ensambla la
+matriz y aplica el IDF in-place. Detalles en [`docs/H2_spec.md`](docs/H2_spec.md).
+
+Opción completa (pruebas, validación en 50k y benchmark de 1, 2, 4 y 8 workers):
+
 ```bash
 bash scripts/run_h2_at_home.sh
 ```
 
-Este flujo instala dependencias, reutiliza los datos y la línea base H1,
-ejecuta las pruebas, valida V1 contra V2 y mide 1, 2, 4 y 8 procesos.
+Paso a paso:
+
+```bash
+source .venv/bin/activate
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
+
+# 1. Pruebas
+pytest -q
+
+# 2. Validación V1 vs V2 sobre un Parquet real (vocabulario + np.allclose de la matriz)
+python scripts/validate_v2.py data/amazon_50k.parquet --workers 4
+
+# 3. Benchmark V2 (requiere results/h1/benchmark_v1.json)
+python scripts/benchmark_h2.py --workers 1 2 4 8 --repeats 5
+```
+
+Opciones de `benchmark_h2.py`: `--scales`, `--workers`, `--repeats`, `--top-k`,
+`--partitions-per-worker`, `--data-dir`, `--v1-results`, `--out-dir`.
+Salidas: `results/h2/benchmark_v2.csv` y `results/h2/benchmark_v2.json`.
+
+### Regenerar gráficas H1 y H2
+
+```bash
+python scripts/plot_h1.py   # results/h1/plots/h1_{scaling,stage_breakdown,memory}.png
+python scripts/plot_h2.py   # results/h2/plots/h2_{speedup,efficiency,karp_flatt,stages_300k}.png
+```
+
+Ambos scripts aceptan `--input` y `--output-dir`. Las figuras se guardan a 300 dpi.
+
+### Resultados H2 (300k, media de 5 corridas)
+
+| Workers | Tiempo total (s) | Speedup vs V1 | Eficiencia |
+| :---: | :---: | :---: | :---: |
+| 1 | 10.233 ± 0.204 | 0.84× | 0.841 |
+| 2 | 6.727 ± 0.258 | 1.28× | 0.640 |
+| 4 | 5.163 ± 0.353 | 1.67× | 0.417 |
+| 8 | 4.713 ± 0.366 | 1.83× | 0.228 |
+
+Los 12 checksums (3 escalas × 4 configuraciones) coinciden con V1. La tabla
+completa y el análisis (Karp-Flatt, etapas, Amdahl vs. Gustafson-Barsis) están en
+[`docs/ESTADO_ACTUAL.md`](docs/ESTADO_ACTUAL.md).

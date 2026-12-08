@@ -3,9 +3,9 @@
 
 Salidas predeterminadas en ``results/h1/plots/``:
 
-- ``h1_escalabilidad_tiempo.png``
-- ``h1_distribucion_etapas.png``
-- ``h1_consumo_memoria.png``
+- ``h1_scaling.png``: tiempo total (media ± DE) y rendimiento en docs/s.
+- ``h1_stage_breakdown.png``: distribución porcentual por etapa.
+- ``h1_memory.png``: pico de RAM frente al tamaño de la matriz ``float32``.
 """
 
 from __future__ import annotations
@@ -31,11 +31,14 @@ STAGE_LABELS = {
     "tfidf": "TF-IDF",
 }
 STAGE_COLORS = {
-    "load": "#4C78A8",
-    "tokenize": "#F58518",
-    "vocab": "#54A24B",
-    "tfidf": "#E45756",
+    "load": "#257de0",
+    "tokenize": "#f47230",
+    "vocab": "#00b894",
+    "tfidf": "#f2a600",
 }
+TEXT_PRIMARY = "#191919"
+TEXT_SECONDARY = "#666666"
+DPI = 300
 
 
 @dataclass(frozen=True)
@@ -101,7 +104,7 @@ def _configure_style() -> None:
     plt.rcParams.update(
         {
             "figure.dpi": 120,
-            "savefig.dpi": 220,
+            "savefig.dpi": DPI,
             "font.size": 10.5,
             "axes.titleweight": "bold",
             "axes.titlesize": 13,
@@ -131,30 +134,46 @@ def plot_scalability(rows: list[BenchmarkRow], output_dir: Path) -> Path:
         docs,
         means,
         yerr=stds,
-        color="#235789",
+        color="#257de0",
         marker="o",
-        markersize=7,
-        linewidth=2.2,
+        markersize=8,
+        linewidth=2,
         capsize=5,
         label="V1 medida (media ± DE)",
     )
     ax.plot(
         docs,
         linear,
-        color="#888888",
+        color=TEXT_SECONDARY,
         linestyle="--",
-        linewidth=1.6,
+        linewidth=1.4,
         label="Referencia lineal desde 50k",
     )
-    for x, y in zip(docs, means, strict=True):
+    for index, (x, y) in enumerate(zip(docs, means, strict=True)):
+        is_last = index == len(docs) - 1
         ax.annotate(
-            f"{y:.2f} s",
+            f"{y:.2f} s\n{x / y / 1000:.1f}k docs/s",
             (x, y),
-            xytext=(0, 9),
+            xytext=(-14, 6) if is_last else (14, -6),
             textcoords="offset points",
-            ha="center",
-            fontweight="bold",
+            ha="right" if is_last else "left",
+            va="bottom" if is_last else "top",
+            fontsize=9,
+            color=TEXT_PRIMARY,
         )
+    throughput = docs[-1] / means[-1]
+    ax.text(
+        0.98,
+        0.04,
+        f"Rendimiento ≈ {throughput / 1000:.1f}k docs/s ({rows[-1].scale})",
+        transform=ax.transAxes,
+        ha="right",
+        va="bottom",
+        fontsize=10,
+        fontweight="bold",
+        color=TEXT_PRIMARY,
+        bbox={"boxstyle": "round,pad=0.4", "facecolor": "white", "edgecolor": "#cccccc"},
+    )
     ax.set_title("Escalabilidad temporal de V1 secuencial")
     ax.set_xlabel("Número de documentos")
     ax.set_ylabel("Tiempo total promedio (s)")
@@ -162,7 +181,7 @@ def plot_scalability(rows: list[BenchmarkRow], output_dir: Path) -> Path:
     ax.set_ylim(bottom=0)
     ax.legend(loc="upper left")
     ax.grid(axis="x", visible=False)
-    return _save(fig, output_dir / "h1_escalabilidad_tiempo.png")
+    return _save(fig, output_dir / "h1_scaling.png")
 
 
 def plot_stage_distribution(rows: list[BenchmarkRow], output_dir: Path) -> Path:
@@ -179,7 +198,7 @@ def plot_stage_distribution(rows: list[BenchmarkRow], output_dir: Path) -> Path:
             bottom=bottom,
             color=STAGE_COLORS[stage],
             edgecolor="white",
-            linewidth=0.8,
+            linewidth=2,
             label=STAGE_LABELS[stage],
         )
         for bar, value, base in zip(bars, values, bottom, strict=True):
@@ -190,7 +209,7 @@ def plot_stage_distribution(rows: list[BenchmarkRow], output_dir: Path) -> Path:
                     f"{value:.1f}%",
                     ha="center",
                     va="center",
-                    color="white",
+                    color=TEXT_PRIMARY,
                     fontsize=9,
                     fontweight="bold",
                 )
@@ -202,7 +221,7 @@ def plot_stage_distribution(rows: list[BenchmarkRow], output_dir: Path) -> Path:
     ax.set_ylim(0, 100)
     ax.legend(ncols=4, loc="upper center", bbox_to_anchor=(0.5, -0.12))
     ax.grid(axis="x", visible=False)
-    return _save(fig, output_dir / "h1_distribucion_etapas.png")
+    return _save(fig, output_dir / "h1_stage_breakdown.png")
 
 
 def plot_memory(rows: list[BenchmarkRow], output_dir: Path) -> Path:
@@ -215,32 +234,36 @@ def plot_memory(rows: list[BenchmarkRow], output_dir: Path) -> Path:
     ax.plot(
         docs,
         peaks,
-        color="#8F2D56",
+        color="#257de0",
         marker="o",
-        markersize=7,
-        linewidth=2.2,
-        label="Pico total medido",
+        markersize=8,
+        linewidth=2,
+        label="Pico de RAM (peak_mem_mb)",
     )
     ax.plot(
         docs,
         matrices,
-        color="#2A9D8F",
+        color="#f47230",
         marker="s",
-        markersize=6,
-        linewidth=1.8,
+        markersize=8,
+        linewidth=2,
         linestyle="--",
-        label="Tamaño de la matriz TF-IDF",
+        label="Matriz TF-IDF float32 (matrix_mb)",
     )
-    ax.fill_between(docs, matrices, peaks, color="#8F2D56", alpha=0.08)
-    for x, y in zip(docs, peaks, strict=True):
+    ax.fill_between(docs, matrices, peaks, color="#257de0", alpha=0.08)
+    for x, peak, matrix in zip(docs, peaks, matrices, strict=True):
         ax.annotate(
-            f"{y:,.0f} MB",
-            (x, y),
-            xytext=(0, 9),
+            f"{peak:,.0f} MB\n({peak / matrix:.2f}× matriz)",
+            (x, peak),
+            xytext=(-12, 6),
             textcoords="offset points",
-            ha="center",
-            fontweight="bold",
+            ha="right",
+            va="bottom",
+            fontsize=9,
+            color=TEXT_PRIMARY,
         )
+    ax.margins(x=0.16)
+    ax.set_ylim(top=max(peaks) * 1.15)
     ax.set_title("Consumo de memoria de V1 secuencial")
     ax.set_xlabel("Número de documentos")
     ax.set_ylabel("Memoria (MB)")
@@ -248,7 +271,7 @@ def plot_memory(rows: list[BenchmarkRow], output_dir: Path) -> Path:
     ax.set_ylim(bottom=0)
     ax.legend(loc="upper left")
     ax.grid(axis="x", visible=False)
-    return _save(fig, output_dir / "h1_consumo_memoria.png")
+    return _save(fig, output_dir / "h1_memory.png")
 
 
 def generate_plots(input_path: Path, output_dir: Path) -> list[Path]:
